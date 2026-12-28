@@ -1,20 +1,22 @@
-
-from django.test import TestCase
-from django.db import IntegrityError, transaction
-from accounts.services import RegistrationService
-from django.contrib.auth import get_user_model, get_user
-from django.contrib.auth.hashers import identify_hasher, BasePasswordHasher
-from django.contrib.auth.hashers import check_password
-from accounts.exceptions import UserAlreadyExistsError
 from unittest.mock import patch
-from rest_framework.test import APITestCase, APIClient
 
+from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import (
+    BasePasswordHasher,
+    check_password,
+    identify_hasher,
+)
+from django.db import IntegrityError
+from django.test import TestCase
+from rest_framework.test import APIClient, APITestCase
 
+from accounts.exceptions import UserAlreadyExistsError
+from accounts.service import RegistrationService
 
 User = get_user_model()
 
-class RegistrationServiceTest(TestCase):
 
+class RegistrationServiceTest(TestCase):
     def test_new_user_added_and_password_is_hash(self):
         reg_service = RegistrationService()
         new_user = reg_service.create_new_user("голый", "5382941")
@@ -31,17 +33,25 @@ class RegistrationServiceTest(TestCase):
 
     def test_other_integrity_error_is_reraised(self):
         reg_service = RegistrationService()
-        with patch.object(User.objects, "create_user", side_effect=IntegrityError("NOT NULL constraint failed")):
-            with self.assertRaises(IntegrityError):
-                reg_service.create_new_user("новый_юзер", "53829")
-
-
+        with (
+            patch.object(
+                User.objects,
+                "create_user",
+                side_effect=IntegrityError("NOT NULL constraint failed"),
+            ),
+            self.assertRaises(IntegrityError),
+        ):
+            reg_service.create_new_user("новый_юзер", "53829")
 
 
 class SignUpInOutTest(APITestCase):
     def test_sign_up_api_201(self):
         api_client = APIClient()
-        response = api_client.post("/api/auth/sign-up", data={"username": "гоалаааа", "password": "21247821"}, format="json",)
+        response = api_client.post(
+            "/api/auth/sign-up",
+            data={"username": "гоалаааа", "password": "21247821"},
+            format="json",
+        )
         user = User.objects.get(username=response.json()["username"])
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.headers["Content-Type"], "application/json")
@@ -55,7 +65,11 @@ class SignUpInOutTest(APITestCase):
     def test_sign_in_api_200(self):
         api_client = APIClient()
         user = User.objects.create_user(username="галый", password="123456")
-        response = api_client.post("/api/auth/sign-in", data={"username": "галый", "password": "123456"}, format="json",)
+        response = api_client.post(
+            "/api/auth/sign-in",
+            data={"username": "галый", "password": "123456"},
+            format="json",
+        )
         self.assertEqual(response.status_code, 200)
         self.assertIn("sessionid", response.cookies)
         self.assertEqual(response.json()["username"], user.username)
@@ -63,9 +77,16 @@ class SignUpInOutTest(APITestCase):
     def test_sign_in_api_401(self):
         api_client = APIClient()
         User.objects.create_user(username="галый", password="123456")
-        response1 = api_client.post("/api/auth/sign-in", data={"username": "галый", "password": "12345d"}, format="json",)
-        response2 = api_client.post("/api/auth/sign-in", data={"username": "гвыфвфы", "password": "123456"},
-                                   format="json", )
+        response1 = api_client.post(
+            "/api/auth/sign-in",
+            data={"username": "галый", "password": "12345d"},
+            format="json",
+        )
+        response2 = api_client.post(
+            "/api/auth/sign-in",
+            data={"username": "гвыфвфы", "password": "123456"},
+            format="json",
+        )
         self.assertEqual(response1.status_code, 401)
         self.assertEqual(response2.status_code, 401)
         self.assertEqual(response1.json(), response2.json())
@@ -75,16 +96,24 @@ class SignUpInOutTest(APITestCase):
     def test_sign_out_api(self):
         api_client = APIClient()
         user = User.objects.create_user(username="галый", password="123456")
-        response1 = api_client.post("/api/auth/sign-in", data={"username": "галый", "password": "123456"}, format="json",)
-        response2 = api_client.post("/api/auth/sign-out", )
+        response1 = api_client.post(
+            "/api/auth/sign-in",
+            data={"username": "галый", "password": "123456"},
+            format="json",
+        )
+        response2 = api_client.post(
+            "/api/auth/sign-out",
+        )
         self.assertEqual(response2.status_code, 204)
-        self.assertEqual(response2.content, b'')
+        self.assertEqual(response2.content, b"")
         self.assertEqual(response2.cookies["sessionid"].value, "")
 
     def test_sign_out_api_without_sign_in(self):
         api_client = APIClient()
         User.objects.create_user(username="галый", password="123456")
-        response = api_client.post("/api/auth/sign-out",)
+        response = api_client.post(
+            "/api/auth/sign-out",
+        )
         self.assertEqual(response.status_code, 401)
         self.assertEqual(response.headers["Content-Type"], "application/json")
         self.assertNotEqual(response.content, b"")
@@ -98,11 +127,17 @@ class SignUpInOutTest(APITestCase):
     def test_current_user_authenticated(self):
         api_client = APIClient()
         User.objects.create_user(username="галый", password="123456")
-        api_client.post("/api/auth/sign-in", data={"username": "галый", "password": "123456"}, format="json",)
+        api_client.post(
+            "/api/auth/sign-in",
+            data={"username": "галый", "password": "123456"},
+            format="json",
+        )
         response = api_client.get("/api/user/me")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {'username': "галый"})
-        api_client.post("/api/auth/sign-out",)
+        self.assertEqual(response.json(), {"username": "галый"})
+        api_client.post(
+            "/api/auth/sign-out",
+        )
         response2 = api_client.get("/api/user/me")
         self.assertEqual(response2.status_code, 401)
         self.assertEqual(response2.json(), {"message": "пользователь не авторизован"})
@@ -116,20 +151,26 @@ class SignUpInOutTest(APITestCase):
 
     def test_incorrect_registration_body(self):
         api_client = APIClient()
-        response = api_client.post("/api/auth/sign-up", data={"username": "", "password": "213"}, format="json",)
+        response = api_client.post(
+            "/api/auth/sign-up",
+            data={"username": "", "password": "213"},
+            format="json",
+        )
         self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.json(), {"message": "Некорректный логин и пароль для регистрации"})
-        response2 = api_client.post("/api/auth/sign-up", data={"username": "галый", "password": "213"}, format="json",)
+        self.assertEqual(
+            response.json(), {"message": "Некорректный логин и пароль для регистрации"}
+        )
+        response2 = api_client.post(
+            "/api/auth/sign-up",
+            data={"username": "галый", "password": "213"},
+            format="json",
+        )
         self.assertEqual(response2.status_code, 400)
-        self.assertEqual(response2.json(), {"message": "Слишком короткий пароль (минимум 6 символов)"})
+        self.assertEqual(
+            response2.json(),
+            {"message": "Слишком короткий пароль (минимум 6 символов)"},
+        )
         self.assertNotIn("username", response.json())
         self.assertNotIn("username", response2.json())
         response3 = api_client.post("/api/auth/sign-up")
         self.assertEqual(response3.json(), {"message": "Тело запроса обязательно"})
-
-
-
-
-
-
-

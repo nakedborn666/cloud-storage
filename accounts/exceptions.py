@@ -1,4 +1,2 @@
-
-
 class UserAlreadyExistsError(Exception):
     pass
