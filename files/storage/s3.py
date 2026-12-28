@@ -1,55 +1,87 @@
-import os
+from functools import lru_cache
 
 import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
+from django.conf import settings
+
+
+@lru_cache(maxsize=1)
+def get_s3_client():
+    return boto3.client(
+        "s3",
+        endpoint_url=settings.S3_ENDPOINT,
+        region_name=settings.S3_REGION,
+        aws_access_key_id=settings.S3_ACCESS_KEY,
+        aws_secret_access_key=settings.S3_SECRET_KEY,
+        config=Config(
+            signature_version="s3v4",
+            s3={"addressing_style": "path"},
+        ),
+    )
 
 
 class S3Storage:
-    def get_s3_client(self):
-        return boto3.client(
-            "s3",
-            endpoint_url=os.environ["S3_ENDPOINT"],
-            region_name=os.environ["S3_REGION"],
-            aws_access_key_id=os.environ["MINIO_ROOT_USER"],
-            aws_secret_access_key=os.environ["MINIO_ROOT_PASSWORD"],
-            config=Config(
-                signature_version="s3v4",
-                s3={"addressing_style": "path"},
-            ),
+    def __init__(self, client=None, bucket_name=None):
+        self.client = client if client is not None else get_s3_client()
+        self.bucket_name = (
+            bucket_name if bucket_name is not None else settings.S3_BUCKET
         )
 
     def get_objects_from_bucket_by_prefix(self, prefix, delimiter):
-        client = self.get_s3_client()
-        bucket_name = os.environ["S3_BUCKET"]
-        return client.list_objects_v2(
-            Bucket=bucket_name, Prefix=prefix, Delimiter=delimiter
+        return self.client.list_objects_v2(
+            Bucket=self.bucket_name,
+            Prefix=prefix,
+            Delimiter=delimiter,
         )
 
     def object_exists(self, key):
-        client = self.get_s3_client()
-        bucket_name = os.environ["S3_BUCKET"]
         try:
-            result = client.head_object(Bucket=bucket_name, Key=key)
-            if result:
-                return True
+            self.client.head_object(Bucket=self.bucket_name, Key=key)
+            return True
         except ClientError as e:
             if e.response["Error"]["Code"] == "404":
                 return False
-            else:
-                raise
+            raise
 
     def put_object(self, key, content):
-        client = self.get_s3_client()
-        bucket_name = os.environ["S3_BUCKET"]
-        return client.put_object(Bucket=bucket_name, Key=key, Body=content)
+        return self.client.put_object(
+            Bucket=self.bucket_name,
+            Key=key,
+            Body=content,
+        )
 
     def upload_fileobj(self, key, content):
-        client = self.get_s3_client()
-        bucket_name = os.environ["S3_BUCKET"]
-        return client.upload_fileobj(content, bucket_name, key)
+        return self.client.upload_fileobj(
+            content,
+            self.bucket_name,
+            key,
+        )
 
     def delete_object(self, key):
-        client = self.get_s3_client()
-        bucket_name = os.environ["S3_BUCKET"]
-        return client.delete_object(Bucket=bucket_name, Key=key)
+        return self.client.delete_object(
+            Bucket=self.bucket_name,
+            Key=key,
+        )
+
+    def delete_prefix(self, prefix):
+        paginator = self.client.get_paginator("list_objects_v2")
+        pages = paginator.paginate(Bucket=self.bucket_name, Prefix=prefix)
+
+        for page in pages:
+            objects = page.get("Contents", [])
+            if not objects:
+                continue
+
+            keys = [{"Key": obj["Key"]} for obj in objects]
+
+            response = self.client.delete_objects(
+                Bucket=self.bucket_name,
+                Delete={
+                    "Objects": keys,
+                    "Quiet": True,
+                },
+            )
+
+            if response.get("Errors"):
+                raise RuntimeError("Не удалось удалить часть объектов")

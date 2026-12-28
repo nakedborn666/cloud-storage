@@ -1,39 +1,55 @@
 from rest_framework.response import Response
 from rest_framework.viewsets import ViewSet
-
-from files.exceptions import (
-    IncorrectPathError,
-    IncorrectUserIdError,
-    NotExistedDirectoryError,
-    TooBigStoragePath,
-    NotExistedResourceError,
-)
 from files.serializer import ResourceSerializer
-from files.service import StorageService
+from files.services.directory import DirectoryService
+from files.services.resource import ResourceService
+from files.storage.s3 import S3Storage
+from files.storage.paths import StoragePathBuilder
 
 
 class ResourceViewSet(ViewSet):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        self.storage_path_builder = StoragePathBuilder()
+        self.storage = S3Storage()
+        self.directory_service = DirectoryService(
+            storage_path_builder=self.storage_path_builder,
+            storage=self.storage,
+        )
+        self.resource_service = ResourceService(
+            path_service=self.storage_path_builder,
+            directory_service=self.directory_service,
+            storage=self.storage,
+        )
+
     def get_resource(self, request):
         if not request.user.is_authenticated:
             return Response(status=401, data={"message": "пользователь не авторизован"})
 
-        service = StorageService()
-        try:
-            resource = service.get_resource(
-                request.user.id, request.query_params["path"]
-            )
-            serializer = ResourceSerializer(resource)
-            return Response(status=200, data=serializer.data)
-        except NotExistedResourceError:
-            return Response(status=404, data={"message": "Ресурс не найден"})
-        except NotExistedDirectoryError:
-            return Response(
-                status=404, data={"message": "директория ресурса не найдена"}
-            )
-        except IncorrectPathError:
-            return Response(status=400, data={"message": "Ресурс не найден"})
-        except TooBigStoragePath:
-            return Response(status=400, data={"message": "Ресурс не найден"})
+        resource = self.resource_service.get_resource(
+            request.user.id, request.query_params.get("path")
+        )
+        serializer = ResourceSerializer(resource)
+        return Response(status=200, data=serializer.data)
 
-        except IncorrectUserIdError:
-            return Response(status=500, data={"message": "Некорректные данные"})
+    def upload_resource(self, request):
+        if not request.user.is_authenticated:
+            return Response(status=401, data={"message": "пользователь не авторизован"})
+        content = request.FILES.getlist("object")
+        resources = self.resource_service.upload_resources(
+            user_id=request.user.id,
+            target_path=request.query_params.get("path"),
+            content=content,
+        )
+        serializer = ResourceSerializer(resources, many=True)
+        return Response(status=201, data=serializer.data)
+
+    def delete_resource(self, request):
+        if not request.user.is_authenticated:
+            return Response(status=401, data={"message": "пользователь не авторизован"})
+
+        self.resource_service.delete_resource(
+            user_id=request.user.id, target_path=request.query_params.get("path")
+        )
+        return Response(status=204)

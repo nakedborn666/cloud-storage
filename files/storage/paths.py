@@ -2,7 +2,7 @@ from files.dto import StorageLocationDTO
 from files.exceptions import IncorrectPathError, IncorrectUserIdError, TooBigStoragePath
 
 
-class StoragePathService:
+class StoragePathBuilder:
     def get_prefix_by_user_id(self, user_id):
         if type(user_id) is int and user_id > 0:
             return f"user-{user_id}-files/"
