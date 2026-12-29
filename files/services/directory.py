@@ -169,3 +169,6 @@ class DirectoryService:
             type="DIRECTORY",
             size=None,
         )
+
+    def download_folder(self, user_id, path):
+        pass

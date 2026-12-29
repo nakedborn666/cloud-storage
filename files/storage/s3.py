@@ -120,3 +120,6 @@ class S3Storage:
         for page in pages:
             objects.extend(page.get("Contents", []))
         return objects
+
+    def get_object(self, key):
+        return self.client.get_object(Bucket=self.bucket_name, Key=key)

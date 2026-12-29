@@ -1,11 +1,12 @@
 from core.exceptions import exception_handler
-from files.dto import PreparedUploadFileDTO, ResourceDTO
+from files.dto import PreparedUploadFileDTO, ResourceDTO, DownloadDTO
 from files.exceptions import (
     IncorrectPathError,
     NotExistedResourceError,
     NullContentError,
     ResourceAlreadyExists,
-    IncorrectResourceTypeError, IncorrectSearchQueryError,
+    IncorrectResourceTypeError,
+    IncorrectSearchQueryError,
 )
 from files.services.directory import DirectoryService
 from files.storage.s3 import S3Storage
@@ -153,7 +154,9 @@ class ResourceService:
         else:
             parent, _, name = relative_key.rpartition("/")
             path = f"{parent}/" if parent else ""
-            return ResourceDTO(type="FILE", path=path, size=storage_object["Size"], name=name)
+            return ResourceDTO(
+                type="FILE", path=path, size=storage_object["Size"], name=name
+            )
 
     def search_resources(self, user_id, query):
         if not isinstance(query, str) or not query.strip():
@@ -169,5 +172,16 @@ class ResourceService:
                     search_results.append(resource)
         return search_results
 
+    def download_file(self, user_id, path):
+        storage_location = self.storage_location_builder.build_user_storage_location(
+            user_id=user_id, path=path
+        )
+        obj = self.storage.get_object(key=storage_location.storage_key)
+        return DownloadDTO(
+            file_object=obj["Body"],
+            filename=storage_location.resource_name,
+            size=obj.get("ContentLength"),
+        )
 
-
+    def download_resource(self, user_id, target_path):
+        pass

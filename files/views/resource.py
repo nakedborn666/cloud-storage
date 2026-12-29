@@ -5,6 +5,9 @@ from files.services.directory import DirectoryService
 from files.services.resource import ResourceService
 from files.storage.s3 import S3Storage
 from files.storage.paths import StoragePathBuilder
+from django.http import StreamingHttpResponse
+from django.utils.http import content_disposition_header
+from files.views.files_streaming import stream_file
 
 
 class ResourceViewSet(ViewSet):
@@ -68,6 +71,31 @@ class ResourceViewSet(ViewSet):
     def search_resource(self, request):
         if not request.user.is_authenticated:
             return Response(status=401, data={"message": "пользователь не авторизован"})
-        resources = self.resource_service.search_resources(user_id=request.user.id, query=request.query_params.get("query"))
+        resources = self.resource_service.search_resources(
+            user_id=request.user.id, query=request.query_params.get("query")
+        )
         serializer = ResourceSerializer(resources, many=True)
         return Response(status=200, data=serializer.data)
+
+    def download_resource(self, request):
+        if not request.user.is_authenticated:
+            return Response(status=401, data={"message": "пользователь не авторизован"})
+
+        download = self.resource_service.download_resource(
+            user_id=request.user.id,
+            path=request.query_params.get("path"),
+        )
+
+        response = StreamingHttpResponse(
+            stream_file(download.file_object),
+            content_type=download.content_type,
+        )
+        response["Content-Disposition"] = content_disposition_header(
+            True,
+            download.filename,
+        )
+
+        if download.size is not None:
+            response["Content-Length"] = str(download.size)
+
+        return response

@@ -23,3 +23,10 @@ class PreparedUploadFileDTO(BaseModel):
     file_location: StorageLocationDTO
     content_type: str | None
     size: int = Field(ge=0)
+
+
+class DownloadDTO(BaseModel):
+    file_object: Any
+    filename: str
+    size: int | None = Field(default=None, ge=0)
+    content_type: str = "application/octet-stream"

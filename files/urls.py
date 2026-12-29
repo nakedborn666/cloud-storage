@@ -31,9 +31,16 @@ resource_search_view = ResourceViewSet.as_view(
     }
 )
 
+resource_download_view = ResourceViewSet.as_view(
+    {
+        "get": "download_resource",
+    }
+)
+
 urlpatterns = [
     path("directory", directory_view),
     path("resource", resource_view),
     path("resource/move", resource_move_view),
     path("resource/search", resource_search_view),
+    path("resource/download", resource_download_view),
 ]

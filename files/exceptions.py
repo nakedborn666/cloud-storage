@@ -33,5 +33,6 @@ class NullContentError(Exception):
 class IncorrectResourceTypeError(Exception):
     pass
 
+
 class IncorrectSearchQueryError(Exception):
     pass
