@@ -10,6 +10,7 @@ from files.exceptions import (
     NullContentError,
     ResourceAlreadyExists,
     TooBigStoragePath,
+    IncorrectSearchQueryError,
 )
 import rest_framework.views
 from rest_framework.exceptions import ValidationError
@@ -51,6 +52,10 @@ ERROR_RESPONSES = {
     ResourceAlreadyExists: (
         status.HTTP_409_CONFLICT,
         "Ресурс уже существует",
+    ),
+    IncorrectSearchQueryError: (
+        status.HTTP_400_BAD_REQUEST,
+        "Невалидный или отсутствующий поисковый запрос",
     ),
 }
 

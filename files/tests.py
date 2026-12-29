@@ -116,13 +116,13 @@ class UploadResourceTests(TestCase):
         self.storage.get_objects_from_bucket_by_prefix.return_value = {}
         self.storage.object_exists.return_value = False
 
-        storage_path_builder = StoragePathBuilder()
+        storage_location_builder = StoragePathBuilder()
         directory_service = DirectoryService(
-            storage_path_builder=storage_path_builder,
+            storage_location_builder=storage_location_builder,
             storage=self.storage,
         )
         self.resource_service = ResourceService(
-            path_service=storage_path_builder,
+            storage_location_builder=storage_location_builder,
             directory_service=directory_service,
             storage=self.storage,
         )
@@ -160,3 +160,50 @@ class UploadResourceTests(TestCase):
                 )
             ],
         )
+
+
+class MoveResourceTests(TestCase):
+    def setUp(self):
+        self.storage = MagicMock(spec=S3Storage)
+        self.storage.get_objects_from_bucket_by_prefix.return_value = {}
+        self.storage.object_exists.return_value = False
+
+        storage_location_builder = StoragePathBuilder()
+        directory_service = DirectoryService(
+            storage_location_builder=storage_location_builder,
+            storage=self.storage,
+        )
+        self.resource_service = ResourceService(
+            storage_location_builder=storage_location_builder,
+            directory_service=directory_service,
+            storage=self.storage,
+        )
+
+    def test_move_resource_moves_file(self):
+        source_resource = ResourceDTO(
+            path="",
+            name="hello.txt",
+            type="FILE",
+            size=5,
+        )
+        moved_resource = ResourceDTO(
+            path="",
+            name="renamed.txt",
+            type="FILE",
+            size=5,
+        )
+        self.resource_service.get_resource = MagicMock(
+            side_effect=[source_resource, source_resource, moved_resource]
+        )
+
+        result = self.resource_service.move_resource(
+            user_id=1,
+            path="hello.txt",
+            target_path="renamed.txt",
+        )
+
+        self.storage.move_object.assert_called_once_with(
+            key="user-1-files/hello.txt",
+            new_key="user-1-files/renamed.txt",
+        )
+        self.assertEqual(result, moved_resource)

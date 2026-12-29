@@ -10,13 +10,19 @@ from files.storage.paths import StoragePathBuilder
 
 
 class DirectoryService:
-    def __init__(self, storage_path_builder: StoragePathBuilder, storage: S3Storage):
-        self.storage_path_builder = storage_path_builder
+    def __init__(
+        self,
+        storage_location_builder: StoragePathBuilder,
+        storage: S3Storage,
+    ):
+        self.storage_location_builder = storage_location_builder
         self.storage = storage
 
     def ensure_directory_exists(self, user_id, path):
-        directory_location_dto = self.storage_path_builder.build_user_storage_location(
-            user_id=user_id, path=path
+        directory_location_dto = (
+            self.storage_location_builder.build_user_storage_location(
+                user_id=user_id, path=path
+            )
         )
         if directory_location_dto.resource_type != "DIRECTORY":
             raise IncorrectResourceTypeError
@@ -24,7 +30,7 @@ class DirectoryService:
         return directory_location_dto
 
     def get_directory_contents(self, user_id, path):
-        storage_location = self.storage_path_builder.build_user_storage_location(
+        storage_location = self.storage_location_builder.build_user_storage_location(
             user_id=user_id, path=path
         )
 
@@ -75,9 +81,15 @@ class DirectoryService:
         raise NotExistedDirectoryError
 
     def create_folder(self, user_id, path):
-        storage_location = self.ensure_directory_exists(user_id=user_id, path=path)
+        storage_location = self.storage_location_builder.build_user_storage_location(
+            user_id=user_id,
+            path=path,
+        )
 
-        if not storage_location.resource_name:
+        if (
+            storage_location.resource_type != "DIRECTORY"
+            or not storage_location.resource_name
+        ):
             raise IncorrectPathError
 
         listed_directory = self.get_directory_contents(
@@ -105,6 +117,55 @@ class DirectoryService:
         return ResourceDTO(
             path=storage_location.parent_path,
             name=storage_location.resource_name,
+            type="DIRECTORY",
+            size=None,
+        )
+
+    def move_folder(self, user_id, path, target_path):
+        source_location = self.ensure_directory_exists(
+            user_id=user_id,
+            path=path,
+        )
+
+        if not source_location.resource_name:
+            raise IncorrectPathError
+
+        target_location = self.storage_location_builder.build_user_storage_location(
+            user_id=user_id,
+            path=target_path,
+        )
+
+        if not target_location.resource_name:
+            raise IncorrectPathError
+
+        if target_location.resource_type != "DIRECTORY":
+            raise IncorrectResourceTypeError
+
+        if target_location.storage_key.startswith(source_location.storage_key):
+            raise IncorrectPathError
+
+        self.ensure_directory_exists(
+            user_id=user_id,
+            path=target_location.parent_path,
+        )
+
+        try:
+            self.get_directory_contents(
+                user_id=user_id,
+                path=target_path,
+            )
+        except NotExistedDirectoryError:
+            pass
+        else:
+            raise FolderAlreadyExistsError
+
+        self.storage.move_prefix(
+            prefix=source_location.storage_key,
+            new_prefix=target_location.storage_key,
+        )
+        return ResourceDTO(
+            path=target_location.parent_path,
+            name=target_location.resource_name,
             type="DIRECTORY",
             size=None,
         )

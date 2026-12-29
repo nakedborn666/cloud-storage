@@ -11,14 +11,14 @@ class ResourceViewSet(ViewSet):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        self.storage_path_builder = StoragePathBuilder()
+        self.storage_location_builder = StoragePathBuilder()
         self.storage = S3Storage()
         self.directory_service = DirectoryService(
-            storage_path_builder=self.storage_path_builder,
+            storage_location_builder=self.storage_location_builder,
             storage=self.storage,
         )
         self.resource_service = ResourceService(
-            path_service=self.storage_path_builder,
+            storage_location_builder=self.storage_location_builder,
             directory_service=self.directory_service,
             storage=self.storage,
         )
@@ -53,3 +53,21 @@ class ResourceViewSet(ViewSet):
             user_id=request.user.id, target_path=request.query_params.get("path")
         )
         return Response(status=204)
+
+    def move_resource(self, request):
+        if not request.user.is_authenticated:
+            return Response(status=401, data={"message": "пользователь не авторизован"})
+        moved_resource = self.resource_service.move_resource(
+            user_id=request.user.id,
+            path=request.query_params.get("from"),
+            target_path=request.query_params.get("to"),
+        )
+        serializer = ResourceSerializer(moved_resource)
+        return Response(status=200, data=serializer.data)
+
+    def search_resource(self, request):
+        if not request.user.is_authenticated:
+            return Response(status=401, data={"message": "пользователь не авторизован"})
+        resources = self.resource_service.search_resources(user_id=request.user.id, query=request.query_params.get("query"))
+        serializer = ResourceSerializer(resources, many=True)
+        return Response(status=200, data=serializer.data)

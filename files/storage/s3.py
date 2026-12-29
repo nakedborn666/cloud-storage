@@ -64,9 +64,12 @@ class S3Storage:
             Key=key,
         )
 
-    def delete_prefix(self, prefix):
+    def pages_builder(self, prefix):
         paginator = self.client.get_paginator("list_objects_v2")
-        pages = paginator.paginate(Bucket=self.bucket_name, Prefix=prefix)
+        return paginator.paginate(Bucket=self.bucket_name, Prefix=prefix)
+
+    def delete_prefix(self, prefix):
+        pages = self.pages_builder(prefix)
 
         for page in pages:
             objects = page.get("Contents", [])
@@ -85,3 +88,35 @@ class S3Storage:
 
             if response.get("Errors"):
                 raise RuntimeError("Не удалось удалить часть объектов")
+
+    def move_object(self, key, new_key):
+        self.client.copy_object(
+            Bucket=self.bucket_name,
+            CopySource={"Bucket": self.bucket_name, "Key": key},
+            Key=new_key,
+        )
+        self.delete_object(key)
+
+    def move_prefix(self, prefix, new_prefix):
+        pages = self.pages_builder(prefix)
+
+        for page in pages:
+            objects = page.get("Contents", [])
+            if not objects:
+                continue
+            for object in objects:
+                old_key = object["Key"]
+                new_key = new_prefix + old_key.removeprefix(prefix)
+                self.client.copy_object(
+                    Bucket=self.bucket_name,
+                    CopySource={"Bucket": self.bucket_name, "Key": old_key},
+                    Key=new_key,
+                )
+        self.delete_prefix(prefix)
+
+    def get_all_objects_by_prefix(self, prefix):
+        pages = self.pages_builder(prefix)
+        objects = []
+        for page in pages:
+            objects.extend(page.get("Contents", []))
+        return objects

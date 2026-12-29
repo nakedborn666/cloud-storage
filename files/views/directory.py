@@ -18,10 +18,10 @@ class DirectoryViewSet(ViewSet):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        self.storage_path_builder = StoragePathBuilder()
+        self.storage_location_builder = StoragePathBuilder()
         self.storage = S3Storage()
         self.directory_service = DirectoryService(
-            storage_path_builder=self.storage_path_builder,
+            storage_location_builder=self.storage_location_builder,
             storage=self.storage,
         )
 

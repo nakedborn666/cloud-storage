@@ -18,7 +18,22 @@ resource_view = ResourceViewSet.as_view(
         "delete": "delete_resource",
     }
 )
+
+resource_move_view = ResourceViewSet.as_view(
+    {
+        "post": "move_resource",
+    }
+)
+
+resource_search_view = ResourceViewSet.as_view(
+    {
+        "get": "search_resource",
+    }
+)
+
 urlpatterns = [
     path("directory", directory_view),
     path("resource", resource_view),
+    path("resource/move", resource_move_view),
+    path("resource/search", resource_search_view),
 ]
